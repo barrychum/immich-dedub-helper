@@ -182,21 +182,35 @@ function paint(){
     else delete f.dataset.order;
   });
 }
+// A failed fetch keeps the results already loaded, so it never blocks moving on
+async function loadAI(){
+  try{
+    const ai=await (await fetch('/ai',{cache:'no-store'})).json();
+    for(const g of groups){
+      const r=ai[g.duplicateId];
+      if(r&&r.assets.join()===g.assets.map(a=>a.id).sort().join()){ g.suggestedKeepAssetIds=r.keep; g.reason=r.reason; g.ai=true; }
+    }
+  }catch(err){ console.warn('AI results not loaded',err); }
+}
 async function forward(){
   const g=groups[pos];
   if(!g) return;
   const k=keep();
   if(k.size && !done.has(g.duplicateId)){
     $('status').textContent='Saving…';
-    // Stack first: if this fails, nothing is trashed. The first ID is the cover.
-    if(k.size>1) await api('/stacks',{assetIds:[...k]});
     const r=await api('/duplicates/resolve',{groups:[{duplicateId:g.duplicateId,
       keepAssetIds:[...k],
       trashAssetIds:g.assets.map(a=>a.id).filter(id=>!k.has(id))}]});
     const bad=(Array.isArray(r)?r:(r&&r.results)||[]).filter(x=>x.success===false);
     if(bad.length) throw new Error('Save failed: '+JSON.stringify(bad));
     done.add(g.duplicateId);
+    // Stack only after resolving: Immich leaves stacked photos out of duplicate groups. First ID is the cover.
+    if(k.size>1){
+      try{ await api('/stacks',{assetIds:[...k]}); }
+      catch(err){ throw new Error('Saved, but NOT stacked. Stack these in Immich, or press → to continue. '+err.message); }
+    }
   }
+  await loadAI();
   pos++; show();
 }
 onkeydown=async e=>{
@@ -216,11 +230,7 @@ onkeydown=async e=>{
     const f=await api('/server/features');
     if(!f.trash) throw new Error('Trash is disabled in Immich, so deletes would be permanent. Enable it first.');
     groups=await api('/duplicates');
-    const ai=await (await fetch('/ai')).json();
-    for(const g of groups){
-      const r=ai[g.duplicateId];
-      if(r&&r.assets.join()===g.assets.map(a=>a.id).sort().join()){ g.suggestedKeepAssetIds=r.keep; g.reason=r.reason; g.ai=true; }
-    }
+    await loadAI();
     show();
   }catch(err){$('status').textContent=err.message;}
 })();
