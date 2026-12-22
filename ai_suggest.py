@@ -13,9 +13,9 @@ You are given a group of duplicate or near-duplicate photos. Select the single b
 
 Rank candidates strictly in this priority order (use the next rule only when tied):
 1. Earliest true capture date: Prefer EXIF DateTimeOriginal or CreateDate over file-system modified/created dates. Ignore obviously invalid dates (e.g., 1970-01-01, future dates, or missing timestamps) when comparing against valid ones.
-2. Largest dimension: Compare total pixel area (width × height), breaking ties by longest edge. Do not reward upscaled files if a lower-resolution original has cleaner detail or intact EXIF.
+2. Largest dimension: Compare by multiplying width and height. Do not reward upscaled files if a lower-resolution original has cleaner detail or intact EXIF.
 3. Most EXIF attributes: Count populated, non-empty metadata tags (excluding purely generated thumbnail/cache tags if comparing camera originals).
-4. Shortest path depth: Count directory levels from the root (e.g., /Photos/2024/a.jpg = 3 levels, shallower wins).
+4. Shortest folder depth: Count directory levels from the root (e.g., /Photos/2024/a.jpg = 3 levels, shallower wins).
 """
 
 # Read KEY=value lines from .env next to this script; variables already set take priority.

@@ -72,9 +72,11 @@ img{flex:1;height:auto;min-height:0}
 body{margin:4px 8px}p{margin:0 0 4px}
 figure.suggested.ai::before{content:"★ AI suggests"}
 figure.suggested.ai.loss::before{content:"★ AI suggests – EXIF would be lost"}
+figure{position:relative}
+figure[data-order]::after{content:attr(data-order);position:absolute;top:1.6em;left:4px;background:#2c6;color:#000;font-weight:bold;padding:2px 8px;border-radius:4px}
 </style>
 <p><b id="status">Loading…</b>&nbsp; Click = keep (green). <b>→</b> = trash the unselected and go to the next group.
-<b>←</b> = previous group. <b>S</b> = select Immich's suggestion.
+<b>←</b> = previous group. Selecting 2 or more stacks them (first click = cover). <b>S</b> = select Immich's suggestion.
 If nothing is selected, → changes nothing.</p>
 <div id="reason" style="font-size:15px;color:#fb0;margin-bottom:4px"></div>
 <div id="grid"></div>
@@ -176,6 +178,8 @@ function paint(){
   document.querySelectorAll('figure').forEach(f=>{
     const on=k.has(f.dataset.id);
     f.classList.toggle('keep',on); f.classList.toggle('gone',saved&&!on);
+    if(on&&k.size>1){ const n=[...k].indexOf(f.dataset.id); f.dataset.order=n?n+1:'COVER'; }
+    else delete f.dataset.order;
   });
 }
 async function forward(){
@@ -184,6 +188,8 @@ async function forward(){
   const k=keep();
   if(k.size && !done.has(g.duplicateId)){
     $('status').textContent='Saving…';
+    // Stack first: if this fails, nothing is trashed. The first ID is the cover.
+    if(k.size>1) await api('/stacks',{assetIds:[...k]});
     const r=await api('/duplicates/resolve',{groups:[{duplicateId:g.duplicateId,
       keepAssetIds:[...k],
       trashAssetIds:g.assets.map(a=>a.id).filter(id=>!k.has(id))}]});
@@ -256,10 +262,10 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, b"not found")
 
     def do_POST(self):
-        if (self.headers.get("Host") not in HOSTS or self.path != "/api/duplicates/resolve"
+        if (self.headers.get("Host") not in HOSTS or self.path not in ("/api/duplicates/resolve", "/api/stacks")
                 or self.headers.get("Content-Type") != "application/json"):
             return self.reply(403, b"forbidden")
-        self.forward("/duplicates/resolve", self.rfile.read(int(self.headers["Content-Length"])))
+        self.forward(self.path[4:], self.rfile.read(int(self.headers["Content-Length"])))
 
     def log_message(self, *args):
         pass
