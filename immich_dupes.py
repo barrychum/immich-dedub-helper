@@ -95,8 +95,8 @@ function keep(){
   if(!picks.has(id)) picks.set(id,new Set());
   return picks.get(id);
 }
-const TAGS={dateTimeOriginal:'date taken',timeZone:'time zone',make:'camera make',model:'camera model',
-  lensModel:'lens',fNumber:'aperture',exposureTime:'shutter speed',iso:'ISO',focalLength:'focal length'};
+const TAGS={dateTimeOriginal:'DateTimeOriginal',timeZone:'OffsetTimeOriginal',make:'Make',model:'Model',
+  lensModel:'LensModel',fNumber:'FNumber',exposureTime:'ExposureTime',iso:'ISO',focalLength:'FocalLength'};
 const has=v=>v!=null&&v!=='';
 // Tags that another copy has and this one lacks or records differently
 function lost(a,assets){
@@ -105,7 +105,7 @@ function lost(a,assets){
   const out=Object.keys(TAGS).filter(k=>others.some(o=>has(o[k])&&(!has(x[k])||norm(k,o[k])!==norm(k,x[k])))).map(k=>TAGS[k]);
   // Immich copies GPS only if every geotagged copy has the same coordinates
   const gps=new Set(assets.map(o=>o.exifInfo||{}).filter(e=>has(e.latitude)&&has(e.longitude)).map(e=>e.latitude+','+e.longitude));
-  if(gps.size>1) out.push('GPS');
+  if(gps.size>1) out.push('GPSLatitude','GPSLongitude');
   return out;
 }
 // Lines for the values on copy a that no suggested photo has
@@ -115,10 +115,14 @@ function atRisk(a,g){
   if(!kept.length||ids.includes(a.id)) return [];
   const x=a.exifInfo||{}, norm=(k,v)=>k==='dateTimeOriginal'?Date.parse(v):v;
   const out=Object.keys(TAGS).filter(k=>has(x[k])&&!kept.some(e=>has(e[k])&&norm(k,e[k])===norm(k,x[k])))
-    .map(k=>TAGS[k]+': '+(k==='dateTimeOriginal'?new Date(x[k]).toLocaleString():x[k]));
+    .map(k=>({text:TAGS[k]+': '+(k==='dateTimeOriginal'?new Date(x[k]).toLocaleString():x[k]),
+      missing:!kept.some(e=>has(e[k]))}));
   const at=e=>has(e.latitude)&&has(e.longitude)?e.latitude+','+e.longitude:null;
   const all=new Set(g.assets.map(o=>at(o.exifInfo||{})).filter(Boolean));
-  if(all.size>1&&at(x)&&!kept.some(e=>at(e)===at(x))) out.push(`GPS: ${x.latitude.toFixed(6)}, ${x.longitude.toFixed(6)}`);
+  if(all.size>1&&at(x)&&!kept.some(e=>at(e)===at(x))) {
+    const missing=!kept.some(e=>at(e));
+    for(const [tag,v] of [['GPSLatitude',x.latitude],['GPSLongitude',x.longitude]]) out.push({text:tag+': '+v.toFixed(6),missing});
+  }
   return out;
 }
 function show(){
@@ -153,8 +157,10 @@ function show(){
     f.append(i,c,al);
     const risk=atRisk(a,g);
     if(risk.length){
-      const r=document.createElement('div'); r.style.cssText='color:#f44;white-space:pre-line';
-      r.textContent=risk.join('\n'); f.append(r);
+      for(const t of risk){
+        const r=document.createElement('div'); r.style.color='#ff0';
+        r.textContent=t.text; f.append(r);
+      }
     }
     if(f.classList.contains('suggested')&&miss.length){
       const w=document.createElement('div'); w.style.color='#f44'; w.textContent='Would lose: '+miss.join(', '); f.append(w);
